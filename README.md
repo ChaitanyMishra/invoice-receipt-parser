@@ -17,6 +17,8 @@ It uses **labeled-text regex** first for speed and zero cost, **validates** mone
 ## Application Preview
 
 ![Invoice workspace showing needs-review, manually passed, and passed invoice states](screenshots/invoice-review-ui-demo.png)
+![Invoice workspace showing needs-review, manually passed, and passed invoice states](screenshots/my_invoices.png)
+![Invoice workspace showing needs-review, manually passed, and passed invoice states](screenshots/invoice_login.png)
 
 *Illustrative UI preview using sample display data; the shown invoice records are not production user data.*
 
