@@ -30,6 +30,7 @@ LIVE_CODING_SOLUTIONS.md
 MOCK_INTERVIEW_GUIDE.md
 PERSONAL_LEARNING_ROADMAP.md
 PROJECT_INTERVIEW_QUESTIONS.md
+PROJECT_DEEP_DIVE.md
 PYTHON_BACKEND_CONCEPTS.md
 RESUME_READY_PROJECT_DESCRIPTION.md
 VERIFIED_RESUME_METRICS.md
@@ -61,3 +62,7 @@ test_data/
 sample-invoices/
 
 llm_run.txt
+
+# Local test artifacts
+test_invoice_parser.db
+tmp_invoice.pdf

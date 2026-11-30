@@ -32,7 +32,7 @@ from app.auth import (
 )
 from app.celery_app import celery_app
 from app.database import engine
-from app.models import Batch, UploadedFile, User
+from app.models import Batch, Invoice, UploadedFile, User
 from app.services.invoice_parser import parse_invoice_text
 from app.services.pdf_extractor import extract_text_from_pdf
 from crud_invoice import create_invoice
@@ -51,6 +51,11 @@ load_dotenv()
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
+
+
+class InvoiceReviewUpdate(BaseModel):
+    reviewed: bool
+
 
 redis_client = redis.Redis.from_url(
     os.getenv("REDIS_URL", "redis://localhost:6379/0"),
@@ -289,6 +294,32 @@ def parse_file(file_id: int ,  force_llm: bool = False, current_user:User=Depend
         "invoice_id": invoice_id,
         "parsed_data": parsed_dict,
     }
+
+
+@app.patch("/invoices/{invoice_id}/review")
+def update_invoice_review(
+    invoice_id: int,
+    review_update: InvoiceReviewUpdate,
+    current_user: User = Depends(get_current_user),
+):
+    with Session(engine) as session:
+        invoice = session.get(Invoice, invoice_id)
+        if not invoice:
+            raise HTTPException(status_code=404, detail="invoice not found")
+
+        uploaded_file = session.get(UploadedFile, invoice.uploaded_file_id)
+        if not uploaded_file:
+            raise HTTPException(status_code=404, detail="file not found")
+        if uploaded_file.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not Authorized")
+
+        invoice.status = "verified" if review_update.reviewed else "needs_review"
+        session.add(invoice)
+        session.commit()
+        session.refresh(invoice)
+
+    safe_redis_delete(f"my_files:user:{current_user.id}")
+    return {"invoice_id": invoice_id, "status": invoice.status}
 
 
 @app.post("/batch-upload")

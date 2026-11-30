@@ -380,6 +380,20 @@ tbody tr:hover {
   background: #fff0ef;
 }
 
+.review-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+  color: #51466f;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.review-checkbox input {
+  accent-color: #6b00b5;
+}
+
 td.actions {
   min-width: 250px;
 }
