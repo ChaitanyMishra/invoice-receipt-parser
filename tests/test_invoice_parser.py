@@ -17,6 +17,7 @@ from app.services.invoice_parser import (
     parse_invoice_text,
     should_run_deep_parse,
 )
+from crud_invoice import create_invoice
 
 
 def test_parse_amount_accepts_indian_grouping_and_rejects_malformed_values():
@@ -225,5 +226,89 @@ def test_user_cannot_access_another_users_file():
     response = client.get(
         f"/files/{file_id}",
         headers={"Authorization": f"Bearer {token_b}"},
+    )
+    assert response.status_code == 403
+
+
+def test_invoice_review_can_be_marked_passed_and_returned_to_review():
+    client = TestClient(app)
+    email = f"review-{uuid.uuid4().hex[:8]}@example.com"
+    password = "Password123!"
+    client.post("/register", json={"email": email, "password": password})
+    token = client.post(
+        "/login",
+        data={"username": email, "password": password},
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    upload = client.post(
+        "/files",
+        files=[("file", ("review.pdf", b"%PDF-1.4\ntext", "application/pdf"))],
+        headers=headers,
+    )
+    file_id = upload.json()["id"]
+    invoice_id = create_invoice(
+        {
+            "invoice_number": "INV-REVIEW",
+            "validation_warnings": ["Critical field missing: vendor_name."],
+            "line_items": [],
+        },
+        file_id,
+    )
+
+    passed = client.patch(
+        f"/invoices/{invoice_id}/review",
+        json={"reviewed": True},
+        headers=headers,
+    )
+    assert passed.status_code == 200
+    assert passed.json()["status"] == "verified"
+
+    files = client.get("/get_upload_data", headers=headers).json()
+    invoice = next(file["invoice"] for file in files if file["id"] == file_id)
+    assert invoice["status"] == "verified"
+
+    unreviewed = client.patch(
+        f"/invoices/{invoice_id}/review",
+        json={"reviewed": False},
+        headers=headers,
+    )
+    assert unreviewed.status_code == 200
+    assert unreviewed.json()["status"] == "needs_review"
+
+
+def test_user_cannot_manually_review_another_users_invoice():
+    client = TestClient(app)
+    owner_email = f"review-owner-{uuid.uuid4().hex[:8]}@example.com"
+    other_email = f"review-other-{uuid.uuid4().hex[:8]}@example.com"
+    password = "Password123!"
+    client.post("/register", json={"email": owner_email, "password": password})
+    client.post("/register", json={"email": other_email, "password": password})
+
+    def token_for(email):
+        response = client.post(
+            "/login",
+            data={"username": email, "password": password},
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        return response.json()["access_token"]
+
+    owner_headers = {"Authorization": f"Bearer {token_for(owner_email)}"}
+    other_headers = {"Authorization": f"Bearer {token_for(other_email)}"}
+    upload = client.post(
+        "/files",
+        files=[("file", ("private-review.pdf", b"%PDF-1.4\ntext", "application/pdf"))],
+        headers=owner_headers,
+    )
+    invoice_id = create_invoice(
+        {"validation_warnings": ["Needs manual review."], "line_items": []},
+        upload.json()["id"],
+    )
+
+    response = client.patch(
+        f"/invoices/{invoice_id}/review",
+        json={"reviewed": True},
+        headers=other_headers,
     )
     assert response.status_code == 403

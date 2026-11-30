@@ -14,6 +14,12 @@
 A backend service that turns uploaded invoices and receipts into structured data.
 It uses **labeled-text regex** first for speed and zero cost, **validates** monetary values and arithmetic, and calls **LLMs (Groq → Gemini)** only for fields that need contextual extraction. Multi-file uploads stay *pending* until parsing is requested, and the API limits parsing to three files per minute. If every LLM provider fails, the pipeline still returns the regex results instead of crashing.
 
+## Application Preview
+
+![Invoice workspace showing needs-review, manually passed, and passed invoice states](screenshots/invoice-review-ui-demo.png)
+
+*Illustrative UI preview using sample display data; the shown invoice records are not production user data.*
+
 ---
 
 ## Table of Contents
@@ -44,6 +50,7 @@ It uses **labeled-text regex** first for speed and zero cost, **validates** mone
 - **Text extraction:** native text extraction from text-based PDFs using `pdfplumber`.
 - **Regex-first parsing:** multi-pattern extraction of 7 standard fields, with normalized money values.
 - **Validation layer:** checks amount formats, line arithmetic, and subtotal/tax/total consistency; suspect invoices are marked for manual review.
+- **Manual review approval:** mark an invoice with warnings as manually passed from the invoice list; the verified status is saved and can be returned to needs-review.
 - **Hybrid parsing engine:** regex first (fast, free); LLMs are invoked only for missing or context-dependent fields.
 - **Multi-provider LLM fallback:** Groq is the primary provider, with automatic fallback to Gemini on rate limits or errors.
 - **On-demand parsing:** batch uploads stay pending until you request parsing; parsing is limited to three files per minute across the app.
@@ -258,6 +265,7 @@ The default parsing flow remains regex-first and deterministic. A deep parse is 
 | `GET` | `/files/{id}` | Get metadata for a specific uploaded file | Yes |
 | `POST` | `/files/{id}/extract` | Extract raw text from an uploaded file (PDF only) | Yes |
 | `POST` | `/files/{id}/parse` | Parse text and create or update the Invoice row | Yes |
+| `PATCH` | `/invoices/{id}/review` | Mark an owned invoice as manually verified or return it to needs-review | Yes |
 | `DELETE` | `/files/{id}` | Delete the file from disk and its database record | Yes |
 | `GET` | `/invoices/export` | Download parsed invoice data as an Excel file | Yes |
 
@@ -409,6 +417,7 @@ erDiagram
 | Table | Values |
 |---|---|
 | `UploadedFile.status` | `pending`, `processing`, `completed`, `failed` |
+| `Invoice.status` | `completed` (automatic validation passed), `needs_review`, `verified` (manually marked passed) |
 | `Batch.status` | `pending`, `processing`, `completed`, `partial`, `failed` |
 
 Schema changes are managed with Alembic (`alembic upgrade head`).

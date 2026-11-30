@@ -209,24 +209,24 @@ function renderFiles(files) {
   files.forEach((file) => {
     const row = document.createElement("tr");
     const hasInvoice = file.invoice !== null && typeof file.invoice === "object";
-    const status = hasInvoice
-      ? (file.invoice.status === "needs_review" ? "review" : "completed")
-      : file.status;
+    const status = hasInvoice ? file.invoice.status : file.status;
 
     addCell(row, file.id);
     addCell(row, file.filename);
 
     const statusClasses = {
       completed: "status-green",
+      verified: "status-green",
       pending: "status-yellow",
       processing: "status-yellow",
+      needs_review: "status-yellow",
       review: "status-yellow",
       failed: "status-red",
     };
     const statusCell = addCell(row, "");
     const statusBadge = document.createElement("span");
     statusBadge.className = `status-badge ${statusClasses[status] || "status-yellow"}`;
-    statusBadge.textContent = status === "review" ? "Needs review" : status;
+    statusBadge.textContent = statusLabel(status);
     statusCell.append(statusBadge);
 
     const actions = addCell(row, "", "actions");
@@ -297,11 +297,7 @@ function renderInvoices(files) {
     );
     total.className = "invoice-money";
     const statusCell = addCell(row, "");
-    const needsReview = invoice.status === "needs_review";
-    const badge = document.createElement("span");
-    badge.className = `status-badge ${needsReview ? "status-yellow" : "status-green"}`;
-    badge.textContent = needsReview ? "Needs review" : "Parsed";
-    statusCell.append(badge);
+    appendInvoiceStatus(statusCell, invoice, file.id);
     const actionCell = addCell(row, "", "actions");
     const actions = document.createElement("div");
     actions.className = "action-group";
@@ -312,6 +308,73 @@ function renderInvoices(files) {
     actionCell.append(actions);
     invoiceListBody.append(row);
   });
+}
+
+function statusLabel(status) {
+  const labels = {
+    completed: "Passed",
+    verified: "Manually passed",
+    needs_review: "Needs review",
+    review: "Needs review",
+  };
+  return labels[status] || status.replaceAll("_", " ");
+}
+
+function appendInvoiceStatus(statusCell, invoice, fileId) {
+  const statusClasses = {
+    completed: "status-green",
+    verified: "status-green",
+    needs_review: "status-yellow",
+    failed: "status-red",
+    processing: "status-yellow",
+    pending: "status-yellow",
+  };
+  const badge = document.createElement("span");
+  badge.className = `status-badge ${statusClasses[invoice.status] || "status-yellow"}`;
+  badge.textContent = statusLabel(invoice.status);
+  statusCell.append(badge);
+
+  if (!["needs_review", "verified"].includes(invoice.status)) return;
+
+  const label = document.createElement("label");
+  label.className = "review-checkbox";
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = invoice.status === "verified";
+  checkbox.setAttribute("aria-label", `Mark invoice ${invoice.invoice_number || fileId} as passed`);
+  checkbox.addEventListener("change", () => {
+    const reviewed = checkbox.checked;
+    checkbox.disabled = true;
+    updateInvoiceReview(fileId, reviewed).catch((error) => {
+      checkbox.checked = !reviewed;
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = false;
+    }).finally(() => {
+      checkbox.disabled = false;
+    });
+  });
+  const text = document.createElement("span");
+  text.textContent = "Mark as passed";
+  label.append(checkbox, text);
+  statusCell.append(label);
+}
+
+async function updateInvoiceReview(fileId, reviewed) {
+  const file = filesById.get(String(fileId));
+  if (!file || !file.invoice) {
+    throw new Error("Invoice data is no longer available. Refresh the list and try again.");
+  }
+  const response = await api(`/invoices/${encodeURIComponent(file.invoice.id)}/review`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reviewed }),
+  });
+  await loadFiles();
+  setBatchNotice(
+    response.status === "verified"
+      ? "Invoice marked as manually passed."
+      : "Invoice returned to needs review.",
+  );
 }
 
 function showWorkspacePage(page) {
